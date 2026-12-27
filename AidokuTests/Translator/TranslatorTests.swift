@@ -338,6 +338,13 @@ struct TranslatorTests {
         try await Task.sleep(nanoseconds: 700_000_000)
         try save("sync-done")
         SyncPill.hide()
+        let syncButton = library.navigationItem.rightBarButtonItems?.compactMap { $0 as? SyncBarButton }.first
+        syncButton?.show(.pendingChanges)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        try save("sync-waiting")
+        syncButton?.show(.error)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        try save("sync-failed")
 
         var manga = setup.manga
         manga.title = "それは、降り積もる雪のような。"

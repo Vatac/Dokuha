@@ -37,12 +37,21 @@ final class SyncProgress: ObservableObject {
     @Published private(set) var stage = Stage.idle
     @Published private(set) var up = Count()
     @Published private(set) var down = Count()
+    /// Something is moving, or the user asked for this sync. Quick looks at Google Drive in between don't count.
+    @Published private(set) var isBusy = false
+    private var isAsked = false
 
     /// Can be called from anywhere. Events arrive in the order they were sent.
     nonisolated static func report(_ event: SyncProgressEvent) {
         DispatchQueue.main.async {
             MainActor.assumeIsolated { shared.handle(event) }
         }
+    }
+
+    /// The user pressed the button.
+    func ask() {
+        isAsked = true
+        handle(.started)
     }
 
     func handle(_ event: SyncProgressEvent) {
@@ -56,5 +65,9 @@ final class SyncProgress: ObservableObject {
             case let .finished(action): stage = .finished(action)
             case let .failed(message): stage = .failed(message)
         }
+        if stage != .running {
+            isAsked = false
+        }
+        isBusy = stage == .running && (isAsked || up.total + down.total > 0)
     }
 }

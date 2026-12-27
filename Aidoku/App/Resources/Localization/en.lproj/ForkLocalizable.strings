@@ -336,10 +336,11 @@
 "DRIVE_DISCONNECT" = "Disconnect This Device";
 "DRIVE_DISCONNECT_INFO" = "Your files stay on Google Drive.";
 "DRIVE_SYNC_LIBRARY" = "Sync Library";
-"DRIVE_SYNC_LIBRARY_INFO" = "Keeps your library, categories and reading history the same on every device connected to this account. It syncs by itself after you change something, when you leave the app and when you open it, and only sends what changed.";
+"DRIVE_SYNC_LIBRARY_INFO" = "Keeps your library, categories and reading history the same on every device connected to this account. It syncs by itself after you change something, when you open or leave the app, and every minute while it's open. It only sends what changed.";
 "DRIVE_SYNC_NOW" = "Sync Now";
 "DRIVE_LAST_SYNCED" = "Last Synced";
 "SYNC_PILL_UP_TO_DATE" = "Already up to date";
+"SYNC_PILL_WAITING" = "Changes waiting to sync";
 "SYNC_PILL_DONE" = "Synced";
 "SYNC_COUNT_UP" = "Sent %d of %d changes";
 "SYNC_COUNT_DOWN" = "Got %d of %d changes";

@@ -66,6 +66,8 @@ private final class BackgroundFlushCoordinator {
     var assertionGeneration: UInt64 = 0
     var needsRescan = false
     var rescanDelayNanoseconds: UInt64 = 0
+    // Fork: Looks for changes from other devices while the app is open
+    var lookTask: Task<Void, Never>?
 
     nonisolated init(taskManager: (any SyncBackgroundTaskManaging)? = nil) {
         self.taskManagerOverride = taskManager
@@ -264,6 +266,7 @@ actor SyncEngine {
 
     private static let maxConflictRetries = 3
     private static let foregroundCooldownSeconds: TimeInterval = 5
+    private static let lookIntervalNanoseconds: UInt64 = 60_000_000_000
 
     let configuration: SyncConfiguration
     private let keychain: SyncKeychainStoreProtocol
@@ -372,6 +375,21 @@ actor SyncEngine {
     @MainActor func handleSceneDidBecomeActive() {
         backgroundCoordinator.isInBackground = false
         backgroundCoordinator.endTask()
+        lookForChangesWhileOpen()
+    }
+
+    /// Fork: Google Drive can't tell the app about changes, but looking costs only one small request.
+    @MainActor private func lookForChangesWhileOpen() {
+        guard backgroundCoordinator.lookTask == nil else { return }
+        backgroundCoordinator.lookTask = Task { [weak self] in
+            while true {
+                try? await Task.sleep(nanoseconds: Self.lookIntervalNanoseconds)
+                guard !Task.isCancelled, let self else { return }
+                if self.usesGoogleDrive, self.configuration.isEnabled, self.configuration.autoSyncOnForeground {
+                    await self.syncIfNeeded(reason: .foreground)
+                }
+            }
+        }
     }
 
     @MainActor func handleSceneDidEnterBackground() {
@@ -381,6 +399,8 @@ actor SyncEngine {
             return
         }
         backgroundCoordinator.isInBackground = true
+        backgroundCoordinator.lookTask?.cancel()
+        backgroundCoordinator.lookTask = nil
         guard configuration.isEnabled else { return }
         scheduleBackgroundFlush(settleDelayNanoseconds: backgroundSettleDelayNanoseconds)
     }

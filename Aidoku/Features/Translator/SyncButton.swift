@@ -17,31 +17,11 @@ enum SyncButton {
             controller?.present(UIHostingController(rootView: settings), animated: true)
             return
         }
-        SyncProgress.shared.handle(.started)
+        SyncProgress.shared.ask()
         SyncPill.show(in: controller?.view.window)
         Task {
             _ = try? await SyncEngine.shared.syncNow() // the counters show what went wrong
         }
-    }
-
-    /// Turns the button's arrows while anything syncs, also when it wasn't pressed.
-    static func follow(_ item: UIBarButtonItem) -> AnyCancellable {
-        SyncProgress.shared.$stage
-            .map { $0 == .running }
-            .removeDuplicates()
-            .sink { [weak item] isRunning in
-                guard let item else { return }
-                item.accessibilityValue = isRunning ? ForkL10n.string("SYNC_STATUS_SYNCING") : nil
-                if #available(iOS 18.0, *) {
-                    if isRunning {
-                        item.addSymbolEffect(.rotate, options: .repeating)
-                    } else {
-                        item.removeAllSymbolEffects()
-                    }
-                } else {
-                    item.image = UIImage(systemName: isRunning ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.triangle.2.circlepath")
-                }
-            }
     }
 
     private struct CloseButton: ViewModifier {
@@ -53,6 +33,65 @@ enum SyncButton {
                     Button(NSLocalizedString("DONE")) { dismiss() }
                 }
             }
+        }
+    }
+}
+
+/// Its arrows turn while something is sent or received. Orange means there are changes that aren't on Google Drive yet,
+/// and a red ! means the last sync didn't work.
+final class SyncBarButton: UIBarButtonItem {
+    private static let plainImage = UIImage(systemName: "arrow.triangle.2.circlepath")
+    private static let failedImage = UIImage(systemName: "exclamationmark.arrow.triangle.2.circlepath")
+
+    private var observers: Set<AnyCancellable> = []
+    private var isTurning = false
+
+    convenience init(action: @escaping () -> Void) {
+        self.init(
+            title: ForkL10n.string("DRIVE_SYNC_NOW"),
+            image: Self.plainImage,
+            primaryAction: UIAction { _ in action() }
+        )
+        title = ForkL10n.string("DRIVE_SYNC_NOW")
+        image = Self.plainImage
+        accessibilityIdentifier = "sync"
+        SyncProgress.shared.$isBusy
+            .removeDuplicates()
+            .sink { [weak self] in self?.turn($0) }
+            .store(in: &observers)
+        NotificationCenter.default.publisher(for: .forkSyncStateChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
+            .store(in: &observers)
+        refresh()
+    }
+
+    private func refresh() {
+        Task { [weak self] in
+            let status = await SyncEngine.shared.currentStatus()
+            self?.show(status.indicator)
+        }
+    }
+
+    func show(_ indicator: SyncIndicator) {
+        guard indicator != .syncing else { return } // the turning arrows show that
+        image = indicator == .error ? Self.failedImage : Self.plainImage
+        tintColor = indicator == .error ? .systemRed : indicator == .pendingChanges ? .systemOrange : nil
+        accessibilityValue = switch indicator {
+            case .error: ForkL10n.string("SYNC_STATUS_ERROR")
+            case .pendingChanges: ForkL10n.string("SYNC_PILL_WAITING")
+            default: nil
+        }
+    }
+
+    private func turn(_ isOn: Bool) {
+        guard isOn != isTurning else { return }
+        isTurning = isOn
+        guard #available(iOS 18.0, *) else { return }
+        if isOn {
+            addSymbolEffect(.rotate, options: .repeating)
+        } else {
+            removeAllSymbolEffects()
         }
     }
 }
