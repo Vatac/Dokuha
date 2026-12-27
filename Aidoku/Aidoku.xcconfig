@@ -6,8 +6,8 @@
 //
 
 // Fork: Default fork app identity (all overridable in untracked ../Local.xcconfig).
-APP_DISPLAY_NAME                  = Dokuha
-APP_ID_PREFIX                     = io.github.sfai05
+APP_DISPLAY_NAME                  = Dokuha TL
+APP_ID_PREFIX                     = io.github.vatac
 APP_ID_SUFFIX                     = Dokuha
 
 PRODUCT_BUNDLE_IDENTIFIER         = $(APP_ID_PREFIX).$(APP_ID_SUFFIX)

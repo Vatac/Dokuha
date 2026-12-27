@@ -23,11 +23,11 @@ TEMPLATE_PATH = os.path.join(
 
 def create_synthetic_ipa(
     directory: str,
-    bundle_id: str = "io.github.sfai05.Dokuha",
+    bundle_id: str = "io.github.vatac.Dokuha",
     version: str = "0.9",
     build_version: str = "101",
     min_os: str = "15.0",
-    display_name: str = "Dokuha",
+    display_name: str = "Dokuha TL",
     include_plist: bool = True,
 ) -> str:
     """Create a minimal .ipa zip archive for testing."""
@@ -62,16 +62,16 @@ class TestUpdateSideStoreSource(unittest.TestCase):
         with open(TEMPLATE_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
 
-        self.assertEqual(data["name"], "Dokuha")
-        self.assertEqual(data["identifier"], "io.github.sfai05.dokuha.source")
+        self.assertEqual(data["name"], "Dokuha TL")
+        self.assertEqual(data["identifier"], "io.github.vatac.dokuha.source")
         self.assertEqual(
             data["sourceURL"],
-            "https://raw.githubusercontent.com/sfai05/Dokuha/altstore/apps.json",
+            "https://raw.githubusercontent.com/Vatac/Dokuha/altstore/apps.json",
         )
-        self.assertEqual(data["featuredApps"], ["io.github.sfai05.Dokuha"])
+        self.assertEqual(data["featuredApps"], ["io.github.vatac.Dokuha"])
         app = data["apps"][0]
-        self.assertEqual(app["name"], "Dokuha")
-        self.assertEqual(app["bundleIdentifier"], "io.github.sfai05.Dokuha")
+        self.assertEqual(app["name"], "Dokuha TL")
+        self.assertEqual(app["bundleIdentifier"], "io.github.vatac.Dokuha")
         self.assertEqual(app["tintColor"], "1F6BFF")
         self.assertEqual(app["appPermissions"]["entitlements"], [])
         self.assertIn("NSFaceIDUsageDescription", app["appPermissions"]["privacy"])
@@ -88,9 +88,9 @@ class TestUpdateSideStoreSource(unittest.TestCase):
                 {
                     "version": "0.9",
                     "buildVersion": "101",
-                    "bundleIdentifier": "io.github.sfai05.Dokuha",
+                    "bundleIdentifier": "io.github.vatac.Dokuha",
                     "minOSVersion": "15.0",
-                    "displayName": "Dokuha",
+                    "displayName": "Dokuha TL",
                 },
             )
 
@@ -111,7 +111,7 @@ class TestUpdateSideStoreSource(unittest.TestCase):
             "## What's New\n"
             "![Build Status](https://img.shields.io/badge/build-passing-blue)\n"
             "- Added **blue** icon (`#1F6BFF`)\n"
-            "- See [Release](https://github.com/sfai05/Dokuha)\n"
+            "- See [Release](https://github.com/Vatac/Dokuha)\n"
         )
         plain = updater.markdown_to_plain_text(raw)
         self.assertEqual(
@@ -119,7 +119,7 @@ class TestUpdateSideStoreSource(unittest.TestCase):
             "What's New\n"
             "Build Status\n"
             "• Added blue icon (\"#1F6BFF\")\n"
-            "• See Release (https://github.com/sfai05/Dokuha)",
+            "• See Release (https://github.com/Vatac/Dokuha)",
         )
         self.assertNotIn("!", plain)
 
@@ -137,7 +137,7 @@ class TestUpdateSideStoreSource(unittest.TestCase):
             "minOSVersion": "15.0",
         }
         first = updater.merge_source_json(
-            template, None, v1, "io.github.sfai05.Dokuha"
+            template, None, v1, "io.github.vatac.Dokuha"
         )
         self.assertEqual(len(first["apps"][0]["versions"]), 1)
 
@@ -152,7 +152,7 @@ class TestUpdateSideStoreSource(unittest.TestCase):
             "minOSVersion": "15.0",
         }
         second = updater.merge_source_json(
-            template, first, v2, "io.github.sfai05.Dokuha"
+            template, first, v2, "io.github.vatac.Dokuha"
         )
         self.assertEqual(
             [v["buildVersion"] for v in second["apps"][0]["versions"]],
@@ -171,7 +171,7 @@ class TestUpdateSideStoreSource(unittest.TestCase):
             "minOSVersion": "15.0",
         }
         third = updater.merge_source_json(
-            template, second, v2_clobbered, "io.github.sfai05.Dokuha"
+            template, second, v2_clobbered, "io.github.vatac.Dokuha"
         )
         self.assertEqual(
             [v["buildVersion"] for v in third["apps"][0]["versions"]],
@@ -189,7 +189,7 @@ class TestUpdateSideStoreSource(unittest.TestCase):
             "minOSVersion": "15.0",
         }
         fourth = updater.merge_source_json(
-            template, third, older, "io.github.sfai05.Dokuha"
+            template, third, older, "io.github.vatac.Dokuha"
         )
         self.assertEqual(
             [v["buildVersion"] for v in fourth["apps"][0]["versions"]],
@@ -202,11 +202,11 @@ class TestUpdateSideStoreSource(unittest.TestCase):
 
         legacy_existing = {
             "name": "Kodoku",
-            "identifier": "io.github.sfai05.kodoku.source",
+            "identifier": "io.github.vatac.kodoku.source",
             "apps": [
                 {
                     "name": "Kodoku",
-                    "bundleIdentifier": "io.github.sfai05.Kodoku",
+                    "bundleIdentifier": "io.github.vatac.Kodoku",
                     "versions": [
                         {
                             "version": "0.9",
@@ -231,11 +231,11 @@ class TestUpdateSideStoreSource(unittest.TestCase):
             "minOSVersion": "15.0",
         }
         merged = updater.merge_source_json(
-            template, legacy_existing, new_entry, "io.github.sfai05.Dokuha"
+            template, legacy_existing, new_entry, "io.github.vatac.Dokuha"
         )
-        self.assertEqual(merged["identifier"], "io.github.sfai05.dokuha.source")
-        self.assertEqual(merged["featuredApps"], ["io.github.sfai05.Dokuha"])
-        self.assertEqual(merged["apps"][0]["bundleIdentifier"], "io.github.sfai05.Dokuha")
+        self.assertEqual(merged["identifier"], "io.github.vatac.dokuha.source")
+        self.assertEqual(merged["featuredApps"], ["io.github.vatac.Dokuha"])
+        self.assertEqual(merged["apps"][0]["bundleIdentifier"], "io.github.vatac.Dokuha")
         self.assertEqual(merged["apps"][0]["versions"], [new_entry])
 
     def test_merge_bundle_id_mismatch_raises(self) -> None:
@@ -272,7 +272,7 @@ class TestUpdateSideStoreSource(unittest.TestCase):
                     "--ipa",
                     ipa_path,
                     "--download-url",
-                    "https://github.com/sfai05/Dokuha/releases/download/v0.9.105/Dokuha-v0.9.105.ipa",
+                    "https://github.com/Vatac/Dokuha/releases/download/v0.9.105/Dokuha-v0.9.105.ipa",
                     "--date",
                     "2026-11-27T12:00:00Z",
                     "--notes-file",

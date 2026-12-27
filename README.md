@@ -1,3 +1,5 @@
+> **Dokuha TL** is a personal fork of [Dokuha](https://github.com/sfai05/Dokuha) that adds a Translate button for a self-hosted manga translator. Everything else is the work of Dokuha and [Aidoku](https://github.com/Aidoku/Aidoku). For the original app, please use those projects.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="Aidoku/App/Resources/AppIcon.icon/Assets/dark.png">

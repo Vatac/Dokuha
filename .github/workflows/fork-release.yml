@@ -95,10 +95,10 @@ jobs:
           with open(plist_path, "rb") as f:
               info = plistlib.load(f)
 
-          assert info.get("CFBundleIdentifier") == "io.github.sfai05.Dokuha", (
+          assert info.get("CFBundleIdentifier") == "io.github.vatac.Dokuha", (
               f"Unexpected CFBundleIdentifier: {info.get('CFBundleIdentifier')}"
           )
-          assert info.get("CFBundleDisplayName") == "Dokuha", (
+          assert info.get("CFBundleDisplayName") == "Dokuha TL", (
               f"Unexpected CFBundleDisplayName: {info.get('CFBundleDisplayName')}"
           )
           assert info.get("CFBundleVersion") == os.environ["EXPECTED_BUILD_NUMBER"], (
