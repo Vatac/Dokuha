@@ -158,10 +158,10 @@ struct SyncPill: View {
     }
 
     @MainActor
-    static func show(in window: UIWindow?) {
+    static func show(in window: UIWindow?, progress: SyncProgress = .shared) {
         guard let window else { return }
         hide()
-        let controller = UIHostingController(rootView: SyncPill())
+        let controller = UIHostingController(rootView: SyncPill(progress: progress))
         controller.view.backgroundColor = .clear
         controller.view.isUserInteractionEnabled = false
         controller.view.translatesAutoresizingMaskIntoConstraints = false
@@ -173,7 +173,7 @@ struct SyncPill: View {
             controller.view.heightAnchor.constraint(equalToConstant: 110)
         ])
         Self.controller = controller
-        hiding = SyncProgress.shared.$stage
+        hiding = progress.$stage
             .map { stage -> AnyPublisher<Void, Never> in
                 switch stage {
                     case .idle, .running: Empty().eraseToAnyPublisher()
