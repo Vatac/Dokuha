@@ -1,0 +1,47 @@
+# Fork: a second place to build the app when GitHub has no free Macs.
+workflows:
+  dokuha-tl:
+    name: Build Dokuha TL
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build the app
+        script: |
+          set -o pipefail
+          mkdir -p output
+          xcodebuild archive \
+            -scheme Aidoku \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/Dokuha.xcarchive \
+            -skipPackagePluginValidation \
+            CURRENT_PROJECT_VERSION="$((1000 + PROJECT_BUILD_NUMBER))" \
+            DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            > output/build.log 2>&1 || { grep -E "error:|\*\* " output/build.log | sort -u | head -60; tail -20 output/build.log; exit 1; }
+          APP=build/Dokuha.xcarchive/Products/Applications/Aidoku.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")" = "io.github.vatac.Dokuha"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/Aidoku.app
+          (cd build/ipa && zip -qr ../../output/Dokuha-TL.ipa Payload)
+          ls -lh output
+      - name: Test in an iPhone simulator
+        ignore_failure: true
+        script: |
+          DEVICE="$(xcrun simctl list devices available -j | python3 -c 'import json, sys; d = json.load(sys.stdin)["devices"]; print(next(x["udid"] for n in sorted(d, reverse=True) if "iOS" in n for x in d[n] if x["name"].startswith("iPhone")))')"
+          xcodebuild test \
+            -scheme Aidoku \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -only-testing:AidokuTests/TranslatorTests \
+            -skipPackagePluginValidation \
+            CODE_SIGN_IDENTITY=- > output/test.log 2>&1
+          RESULT=$?
+          grep -E "error:|✘|✔|\*\* " output/test.log | sort -u | head -60
+          cp -R /tmp/translator-screenshots output/screenshots 2>/dev/null
+          (cd output && zip -qr screenshots.zip screenshots 2>/dev/null)
+          exit $RESULT
+    artifacts:
+      - output/*.ipa
+      - output/*.log
+      - output/screenshots.zip
