@@ -336,9 +336,13 @@
 "DRIVE_DISCONNECT" = "Disconnect This Device";
 "DRIVE_DISCONNECT_INFO" = "Your files stay on Google Drive.";
 "DRIVE_SYNC_LIBRARY" = "Sync Library";
-"DRIVE_SYNC_LIBRARY_INFO" = "Keeps your library, categories and reading history the same on every device connected to this account.";
+"DRIVE_SYNC_LIBRARY_INFO" = "Keeps your library, categories and reading history the same on every device connected to this account. It syncs by itself after you change something, when you leave the app and when you open it, and only sends what changed.";
 "DRIVE_SYNC_NOW" = "Sync Now";
 "DRIVE_LAST_SYNCED" = "Last Synced";
+"SYNC_PILL_UP_TO_DATE" = "Already up to date";
+"SYNC_PILL_DONE" = "Synced";
+"SYNC_COUNT_UP" = "Sent %d of %d changes";
+"SYNC_COUNT_DOWN" = "Got %d of %d changes";
 "DRIVE_SAVE_CHAPTERS" = "Save Translated Chapters";
 "DRIVE_FREE_SPACE" = "Free Up Space Here";
 "DRIVE_CHAPTERS_INFO" = "Your other devices get translated chapters from Google Drive, even with your computer off. Freeing up space keeps the last %d chapters you opened on this device, and gets older ones from Drive when you open them.";

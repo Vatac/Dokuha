@@ -322,6 +322,23 @@ struct TranslatorTests {
         try await show(UINavigationController(rootViewController: UIHostingController(rootView: GoogleDriveSettingsView())))
         try save("drive")
 
+        // the library's sync button, and the counters while it runs
+        let library = LibraryViewController()
+        try await show(UINavigationController(rootViewController: library))
+        #expect(library.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "sync" } == true)
+        SyncProgress.shared.handle(.started)
+        SyncPill.show(in: window)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        try save("sync-start")
+        SyncProgress.shared.handle(.getting(3, 3))
+        SyncProgress.shared.handle(.sending(5, 12))
+        try await Task.sleep(nanoseconds: 700_000_000)
+        try save("sync-running")
+        SyncProgress.shared.handle(.finished(.merged))
+        try await Task.sleep(nanoseconds: 700_000_000)
+        try save("sync-done")
+        SyncPill.hide()
+
         var manga = setup.manga
         manga.title = "それは、降り積もる雪のような。"
         manga.description = "売れないバイト青年と、元トップアイドルの少女が出会う。"

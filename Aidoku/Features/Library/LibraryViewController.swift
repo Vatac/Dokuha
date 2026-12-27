@@ -5,6 +5,7 @@
 //  Created by Skitty on 7/23/22.
 //
 
+import Combine
 import UIKit
 import LocalAuthentication
 import SwiftUI
@@ -43,6 +44,16 @@ class LibraryViewController: OldMangaCollectionViewController {
         titleKey: "MANGA_UPDATES",
         sharesBackground: false
     )
+
+    // Fork: Google Drive sync
+    private lazy var syncBarButton: UIBarButtonItem = {
+        let item = makeBarButton(systemName: "arrow.triangle.2.circlepath", action: #selector(syncLibrary), titleKey: "SYNC_NOW_BUTTON")
+        item.title = ForkL10n.string("DRIVE_SYNC_NOW")
+        item.accessibilityIdentifier = "sync"
+        syncObserver = SyncButton.follow(item)
+        return item
+    }()
+    private var syncObserver: AnyCancellable?
 
     func makeBarButton(systemName: String? = nil, action: Selector?, titleKey: String, sharesBackground: Bool = true) -> UIBarButtonItem {
         let item = UIBarButtonItem(
@@ -521,6 +532,7 @@ extension LibraryViewController {
             if viewModel.isCategoryLocked() {
                 items.append(lockBarButton)
             }
+            items.append(syncBarButton)
             items.append(mangaUpdatesButton)
             navigationItem.rightBarButtonItems = items
             navigationItem.leftBarButtonItem = nil
@@ -678,6 +690,10 @@ extension LibraryViewController {
         }
         viewController.modalPresentationStyle = .pageSheet
         present(viewController, animated: true)
+    }
+
+    @objc func syncLibrary() {
+        SyncButton.press(from: self)
     }
 
     @objc func openMangaUpdates() {

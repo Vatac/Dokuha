@@ -105,6 +105,8 @@ struct GoogleDriveSettingsView: View {
                         Text(ForkL10n.string("DRIVE_SYNC_NOW"))
                         Spacer()
                         if isBusy || status?.indicator == .syncing {
+                            SyncCounters()
+                                .foregroundStyle(.secondary)
                             ProgressView()
                         }
                     }
@@ -195,6 +197,7 @@ struct GoogleDriveSettingsView: View {
         defer { isBusy = false }
         await SyncEngine.shared.setUsesGoogleDrive(false)
         await GoogleDriveAuth.shared.signOut()
+        SnapshotCache.shared.clear()
         failure = nil
         await refresh()
     }

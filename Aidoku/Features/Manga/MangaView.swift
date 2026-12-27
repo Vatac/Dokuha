@@ -608,6 +608,7 @@ extension MangaView {
                 path.present(viewController)
             },
             translateTitle: translateTitle,
+            syncLibrary: { SyncButton.press(from: path.rootViewController) }, // Fork: Google Drive sync
             showShareSheet: showShareSheet(item:),
             removeDownloads: {
                 showRemoveAllConfirm = true
@@ -928,6 +929,7 @@ private struct RightNavbarButton: View, Equatable {
     let editMetadata: () -> Void
     let migrate: () -> Void
     let translateTitle: () -> Void
+    let syncLibrary: () -> Void
     let showShareSheet: (URL) -> Void
     let removeDownloads: () -> Void
 
@@ -944,6 +946,7 @@ private struct RightNavbarButton: View, Equatable {
         editMetadata: @escaping () -> Void,
         migrate: @escaping () -> Void,
         translateTitle: @escaping () -> Void,
+        syncLibrary: @escaping () -> Void,
         showShareSheet: @escaping (URL) -> Void,
         removeDownloads: @escaping () -> Void,
         editMode: Binding<EditMode>
@@ -967,6 +970,7 @@ private struct RightNavbarButton: View, Equatable {
         self.editMetadata = editMetadata
         self.migrate = migrate
         self.translateTitle = translateTitle
+        self.syncLibrary = syncLibrary
         self.showShareSheet = showShareSheet
         self.removeDownloads = removeDownloads
 
@@ -988,6 +992,12 @@ private struct RightNavbarButton: View, Equatable {
                 }
 
                 TitleTranslationMenu(viewModel: viewModel, translate: translateTitle)
+
+                Section {
+                    Button(action: syncLibrary) {
+                        Label(ForkL10n.string("DRIVE_SYNC_NOW"), systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
 
                 Section {
                     Menu(NSLocalizedString("MARK_ALL")) {

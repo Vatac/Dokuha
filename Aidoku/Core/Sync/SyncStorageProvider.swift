@@ -50,8 +50,11 @@ protocol SyncStorageProvider: Sendable {
     func uploadSnapshot(_ request: SyncUploadRequest) async throws -> SyncSnapshotMetadata
     func listSnapshots(limit: Int) async throws -> [SyncSnapshotMetadata]
     func deleteSnapshot(id: String) async throws
+    /// Fork: Removes old snapshots in the provider's own way. Nil when it doesn't have one.
+    func pruneSnapshots(keepLatest: Int) async throws -> Int?
 }
 
 extension SyncStorageProvider {
     func refreshSessionIfNeeded() async throws {}
+    func pruneSnapshots(keepLatest: Int) async throws -> Int? { nil }
 }

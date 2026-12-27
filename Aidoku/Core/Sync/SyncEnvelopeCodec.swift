@@ -14,6 +14,8 @@ enum SyncEnvelopeCodec {
     static func encode(_ envelope: SyncEnvelope, compress: Bool = true) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
+        // Fork: The same content always gives the same bytes, so Google Drive sync can send only what changed
+        encoder.outputFormatting = [.sortedKeys]
         let rawJSON = try encoder.encode(envelope)
         guard compress else {
             return rawJSON
@@ -26,12 +28,7 @@ enum SyncEnvelopeCodec {
             throw SyncError.corruptedSnapshot("Snapshot payload is empty.")
         }
 
-        let jsonData: Data
-        if data.count >= 2 && data[data.startIndex] == gzipMagic0 && data[data.index(after: data.startIndex)] == gzipMagic1 {
-            jsonData = try gzipDecompress(data)
-        } else {
-            jsonData = data
-        }
+        let jsonData = try unpack(data)
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
@@ -50,6 +47,13 @@ enum SyncEnvelopeCodec {
         }
 
         return envelope
+    }
+
+    static func unpack(_ data: Data) throws -> Data {
+        guard data.count >= 2, data[data.startIndex] == gzipMagic0, data[data.index(after: data.startIndex)] == gzipMagic1 else {
+            return data
+        }
+        return try gzipDecompress(data)
     }
 
     static func sha256Hex(_ data: Data) -> String {

@@ -71,6 +71,31 @@ struct GoogleDriveClient: Sendable {
         return user.emailAddress ?? user.displayName ?? "Google"
     }
 
+    /// Sends something small in one go. `progress` gets a number from 0 to 1.
+    func upload(
+        _ content: Data,
+        name: String,
+        type: String,
+        labels: [String: String],
+        folder: String,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> File {
+        let boundary = "Dokuha-\(UUID().uuidString)"
+        var body = Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8)
+        body.append(try JSONEncoder().encode(NewFile(name: name, mimeType: type, parents: [folder], appProperties: labels)))
+        body.append(contentsOf: "\r\n--\(boundary)\r\nContent-Type: \(type)\r\n\r\n".utf8)
+        body.append(content)
+        body.append(contentsOf: "\r\n--\(boundary)--\r\n".utf8)
+        var request = URLRequest(url: url("/files", ["uploadType": "multipart", "fields": Self.fields], upload: true))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 300
+        request.setValue("multipart/related; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        let (data, _) = try await perform(request) { [body] request in
+            try await session.upload(for: request, from: body, delegate: TransferWatcher(progress))
+        }
+        return try JSONDecoder().decode(File.self, from: data)
+    }
+
     /// Files whose labels all match, newest first.
     func files(_ labels: [String: String], limit: Int = 100) async throws -> [File] {
         let query = labels.sorted { $0.key < $1.key }
@@ -110,11 +135,11 @@ struct GoogleDriveClient: Sendable {
     }
 
     /// Saves to a temporary file, which the caller removes.
-    func download(_ id: String) async throws -> URL {
+    func download(_ id: String, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
         var request = URLRequest(url: url("/files/\(id)", ["alt": "media"]))
         request.timeoutInterval = 300
         let (saved, _) = try await perform(request) { request in
-            let (file, response) = try await session.download(for: request)
+            let (file, response) = try await session.download(for: request, delegate: TransferWatcher(progress))
             guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true else {
                 return try (Data(contentsOf: file), response) // Google's reason
             }
@@ -131,7 +156,7 @@ struct GoogleDriveClient: Sendable {
         _ = try await perform(request, isGone: true) { try await session.data(for: $0) }
     }
 
-    private func folder() async throws -> String {
+    func folder() async throws -> String {
         if let folder = try await files(["dokuha": "folder"], limit: 1).first {
             return folder.id
         }
@@ -199,5 +224,33 @@ struct GoogleDriveClient: Sendable {
                 default: throw GoogleDriveError.failed(failure?.message ?? "\(response.statusCode)")
             }
         }
+    }
+}
+
+/// Follows one upload or download.
+private final class TransferWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let progress: @Sendable (Double) -> Void
+    private var observation: NSKeyValueObservation?
+
+    init(_ progress: @escaping @Sendable (Double) -> Void) {
+        self.progress = progress
+    }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        guard task is URLSessionDownloadTask else { return }
+        observation = task.progress.observe(\.fractionCompleted) { [progress] value, _ in
+            progress(value.fractionCompleted)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didSendBodyData bytesSent: Int64,
+        totalBytesSent: Int64,
+        totalBytesExpectedToSend: Int64
+    ) {
+        guard totalBytesExpectedToSend > 0 else { return }
+        progress(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
     }
 }

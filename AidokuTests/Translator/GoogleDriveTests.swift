@@ -21,6 +21,7 @@ private final class FakeGoogle: URLProtocol {
     nonisolated(unsafe) static var isRevoked = false
     nonisolated(unsafe) static var refusesFirstToken = false
     nonisolated(unsafe) static var failure: (status: Int, reason: String)?
+    nonisolated(unsafe) static var downloads: [String] = []
     nonisolated(unsafe) static var beforeUpload: (() -> Void)?
     private nonisolated(unsafe) static var count = 0
     private static let lock = NSRecursiveLock()
@@ -32,6 +33,7 @@ private final class FakeGoogle: URLProtocol {
         refusesFirstToken = false
         failure = nil
         beforeUpload = nil
+        downloads = []
         count = 0
     }
 
@@ -70,6 +72,20 @@ private final class FakeGoogle: URLProtocol {
             data.append(buffer, count: read)
         }
         return data
+    }
+
+    /// The labels and the content of a one-go upload.
+    private var parts: (json: Data, content: Data)? {
+        let body = body
+        let gap = Data("\r\n\r\n".utf8)
+        guard
+            let boundary = request.value(forHTTPHeaderField: "Content-Type")?.components(separatedBy: "boundary=").last,
+            let json = body.range(of: gap),
+            let middle = body.range(of: Data("\r\n--\(boundary)\r\n".utf8), in: json.upperBound..<body.endIndex),
+            let content = body.range(of: gap, in: middle.upperBound..<body.endIndex),
+            let end = body.range(of: Data("\r\n--\(boundary)--".utf8), options: .backwards)
+        else { return nil }
+        return (body[json.upperBound..<middle.lowerBound], Data(body[content.upperBound..<end.lowerBound]))
     }
 
     private static func json(_ id: String) -> [String: Any] {
@@ -116,14 +132,17 @@ private final class FakeGoogle: URLProtocol {
                     .sorted { $0.value.created > $1.value.created }
                 return reply(["files": found.map { Self.json($0.key) }])
             case "GET":
+                Self.downloads.append(id)
                 return Self.files[id].map { (200, [:], $0.data) } ?? reply(["error": ["message": "File not found"]], 404)
             case "POST":
-                let new = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+                let sent = value("uploadType") == "multipart" ? parts : nil
+                let new = (try? JSONSerialization.jsonObject(with: sent?.json ?? body)) as? [String: Any] ?? [:]
                 let isUpload = value("uploadType") == "resumable"
-                if isUpload {
+                if isUpload || sent != nil {
                     Self.beforeUpload?()
                 }
-                let added = Self.add(name: new["name"] as? String ?? "", labels: new["appProperties"] as? [String: String] ?? [:])
+                let labels = new["appProperties"] as? [String: String] ?? [:]
+                let added = Self.add(name: new["name"] as? String ?? "", labels: labels, data: sent?.content ?? Data())
                 return isUpload
                     ? (200, ["Location": "https://www.googleapis.com/upload/drive/v3/files/\(added)"], Data())
                     : reply(Self.json(added))
@@ -257,7 +276,7 @@ struct GoogleDriveTests {
 
     @Test func librarySnapshotsNeverOverwriteEachOther() async throws {
         let client = try await makeClient()
-        let provider = GoogleDriveSyncProvider(client: client)
+        let provider = GoogleDriveSyncProvider(client: client, cache: Self.makeCache())
         func request(_ revision: Int, _ text: String) -> SyncUploadRequest {
             let data = Data(text.utf8)
             return .init(
@@ -280,6 +299,185 @@ struct GoogleDriveTests {
         #expect(try await provider.uploadSnapshot(request(3, "three")).revision == 3)
         for (_, value) in FakeGoogle.files.values.flatMap(\.labels) {
             #expect(value.utf8.count <= 100)
+        }
+    }
+
+    private static func makeCache() -> SnapshotCache {
+        .init(folder: FileManager.default.temporaryDirectory.appendingPathComponent("Cache-\(UUID().uuidString)", isDirectory: true))
+    }
+
+    private static func snapshot(_ titles: [String], revision: Int = 1) -> Data {
+        let library = titles.map { SyncTestFixtures.makeLibraryManga(mangaId: $0) }
+        // text that looks like the places where a snapshot is cut
+        let history = titles.map { SyncTestFixtures.makeHistory(mangaId: $0, chapterId: $0 == "manga-7" ? "[{\"é\"},{ ]" : "1") }
+        let envelope = SyncEnvelope(
+            revision: revision, deviceId: "device", deviceName: "Phone", updatedAt: SyncTestFixtures.date(Double(revision)),
+            backup: SyncTestFixtures.makeBackup(library: library, history: history)
+        )
+        return (try? SyncEnvelopeCodec.encode(envelope, compress: false)) ?? Data()
+    }
+
+    @Test func patchesRebuildTheExactSnapshot() throws {
+        let titles = (1...300).map { "manga-\($0)" }
+        let old = Self.snapshot(titles)
+        #expect(SnapshotPatch.items(in: old) >= 600)
+        #expect(SnapshotPatch(from: old, to: old).items == 0)
+        let versions: [[String]] = [
+            titles + ["new"], ["new"] + titles, Array(titles.dropFirst()), Array(titles.dropLast()), titles.reversed(), [], ["other"],
+            titles.map { $0 == "manga-150" ? "changed" : $0 }
+        ]
+        for (index, version) in versions.enumerated() {
+            let new = Self.snapshot(version, revision: index + 2)
+            for (from, to) in [(old, new), (new, old), (Data(), new)] {
+                let sent = try JSONEncoder().encode(SnapshotPatch(from: from, to: to))
+                #expect(try JSONDecoder().decode(SnapshotPatch.self, from: sent).apply(to: from) == to)
+            }
+        }
+        let small = SnapshotPatch(from: old, to: Self.snapshot(titles + ["new"], revision: 2))
+        #expect(small.items == 2) // one in the library and one in the history
+        #expect(try JSONEncoder().encode(small).count < old.count / 20)
+        #expect(throws: SyncError.self) { try small.apply(to: Self.snapshot(["other"])) }
+    }
+
+    @Test func onlySendsAndGetsWhatChanged() async throws {
+        let client = try await makeClient()
+        nonisolated(unsafe) var events: [SyncProgressEvent] = []
+        let lock = NSLock()
+        let report: @Sendable (SyncProgressEvent) -> Void = { event in lock.withLock { events.append(event) } }
+        let phone = GoogleDriveSyncProvider(client: client, cache: Self.makeCache(), report: report)
+        let tablet = GoogleDriveSyncProvider(client: client, cache: Self.makeCache(), report: report)
+        var titles = (1...200).map { "manga-\($0)" }
+        func send(_ provider: GoogleDriveSyncProvider, _ revision: Int) async throws -> SyncSnapshotMetadata {
+            let data = try SyncEnvelopeCodec.gzipCompress(Self.snapshot(titles, revision: revision))
+            return try await provider.uploadSnapshot(.init(
+                revision: revision, deviceId: "device", deviceName: "Phone", schemaVersion: 1,
+                checksum: SyncEnvelopeCodec.sha256Hex(data), fileName: "snapshot", data: data
+            ))
+        }
+        func get(_ provider: GoogleDriveSyncProvider, _ metadata: SyncSnapshotMetadata) async throws -> Data {
+            try SyncEnvelopeCodec.unpack(await provider.downloadSnapshot(metadata: metadata))
+        }
+
+        let full = try await send(phone, 1)
+        #expect(FakeGoogle.files[full.id]?.labels["base"] == nil)
+        #expect(try await get(tablet, full) == Self.snapshot(titles))
+
+        titles.append("one more")
+        events = []
+        let small = try await send(phone, 2)
+        #expect(FakeGoogle.files[small.id]?.labels["base"] == full.id)
+        #expect(FakeGoogle.files[small.id]!.data.count < FakeGoogle.files[full.id]!.data.count / 2)
+        #expect(events.first == .sending(0, 2) && events.last == .sending(2, 2))
+        FakeGoogle.downloads = []
+        events = []
+        #expect(try await get(tablet, small) == Self.snapshot(titles, revision: 2))
+        #expect(FakeGoogle.downloads == [small.id])
+        #expect(events.first == .getting(0, 2) && events.last == .getting(2, 2))
+        #expect(try await get(phone, small) == Self.snapshot(titles, revision: 2))
+        #expect(FakeGoogle.downloads == [small.id]) // the phone already had it
+
+        // both devices keep going, and a new one gets everything it needs
+        for revision in 3...30 {
+            titles.append("manga \(revision)")
+            let provider = revision.isMultiple(of: 2) ? phone : tablet
+            let latest = try #require(await provider.fetchLatestMetadata())
+            _ = try await get(provider, latest)
+            _ = try await send(provider, revision)
+            _ = try await provider.pruneSnapshots(keepLatest: 3)
+        }
+        let latest = try #require(await phone.fetchLatestMetadata())
+        #expect(latest.revision == 30)
+        #expect(FakeGoogle.files.values.filter { $0.labels["dokuha"] == "library" }.count < 32)
+        #expect(FakeGoogle.files.values.contains { $0.labels["revision"] == "22" && $0.labels["base"] == nil })
+        let newDevice = GoogleDriveSyncProvider(client: client, cache: Self.makeCache(), report: report)
+        #expect(try await get(newDevice, latest) == Self.snapshot(titles, revision: 30))
+
+        // a device that remembers something wrong starts over
+        let broken = Self.makeCache()
+        let before = try #require(FakeGoogle.files[latest.id]?.labels["base"])
+        broken.save(Data("[]".utf8), id: before)
+        let confused = GoogleDriveSyncProvider(client: client, cache: broken, report: report)
+        #expect(try await get(confused, latest) == Self.snapshot(titles, revision: 30))
+
+        // when someone removes a file by hand, sync goes on from the last snapshot that is still whole
+        FakeGoogle.files[before] = nil
+        let whole = try #require(await phone.fetchLatestMetadata())
+        #expect(whole.revision < 29)
+        _ = try await get(phone, whole)
+        let healed = try await send(phone, 31)
+        #expect(try await get(tablet, healed) == Self.snapshot(titles, revision: 31))
+    }
+
+    @Test func twoDevicesEndUpWithTheSameLibrary() async throws {
+        let client = try await makeClient()
+        let phone = Device(client, cache: Self.makeCache(), manga: (1...100).map { "p\($0)" })
+        let tablet = Device(client, cache: Self.makeCache(), manga: ["t1"])
+        try await phone.engine.syncNow()
+        #expect(try await tablet.engine.syncNow().action == .merged)
+        #expect(try await phone.engine.syncNow().action == .pulled)
+        #expect(await phone.source.titles == tablet.source.titles)
+        #expect(await phone.source.titles.count == 101)
+
+        await phone.source.add("p101")
+        phone.changes.recordLibraryAddition(mangaId: .init(sourceKey: "mangadex", mangaKey: "p101"), at: SyncTestFixtures.date(7_000))
+        try await phone.engine.syncNow()
+        #expect(FakeGoogle.files.values.contains { $0.labels["base"] != nil })
+        #expect(try await tablet.engine.syncNow().action == .pulled)
+        #expect(await tablet.source.titles.contains("p101"))
+        #expect(try await tablet.engine.syncNow().action == .upToDate)
+    }
+
+    private struct Device {
+        let source: Library
+        let changes: SyncTombstoneStore
+        let engine: SyncEngine
+
+        init(_ client: GoogleDriveClient, cache: SnapshotCache, manga: [String]) {
+            let configuration = SyncConfiguration(userDefaults: UserDefaults(suiteName: "Sync-\(UUID().uuidString)")!)
+            configuration.isEnabled = true
+            configuration.providerId = GoogleDriveSyncProvider.id
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Device-\(UUID().uuidString)", isDirectory: true)
+            source = Library(manga)
+            changes = SyncTombstoneStore(fileURL: folder.appendingPathComponent("changes.json"), recordingEnabledProvider: { true })
+            engine = SyncEngine(
+                configuration: configuration,
+                keychain: InMemoryKeychainStore(),
+                driveProvider: GoogleDriveSyncProvider(client: client, cache: cache),
+                tombstoneStore: changes,
+                logStore: SyncLogStore(fileURL: folder.appendingPathComponent("log.json")),
+                snapshotSource: source,
+                snapshotApplier: source,
+                nowProvider: { SyncTestFixtures.date(8_000) }
+            )
+        }
+    }
+
+    private actor Library: SyncSnapshotSource, SyncSnapshotApplier {
+        private var backup: Backup
+
+        init(_ titles: [String]) {
+            backup = SyncTestFixtures.makeBackup(
+                library: titles.map { SyncTestFixtures.makeLibraryManga(mangaId: $0) },
+                manga: titles.map { SyncTestFixtures.makeManga(id: $0) }
+            )
+        }
+
+        var titles: Set<String> { Set((backup.library ?? []).map(\.mangaId)) }
+
+        func add(_ title: String) {
+            backup.library?.append(SyncTestFixtures.makeLibraryManga(mangaId: title))
+            backup.manga?.append(SyncTestFixtures.makeManga(id: title))
+        }
+
+        func captureBackup(includeSettings: Bool) async -> Backup { backup }
+
+        func applyMerged(_ envelope: SyncEnvelope) async throws -> Bool {
+            backup = envelope.backup
+            return true
+        }
+
+        func replaceAll(with envelope: SyncEnvelope) async throws {
+            backup = envelope.backup
         }
     }
 

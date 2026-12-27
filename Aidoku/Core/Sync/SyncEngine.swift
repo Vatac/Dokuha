@@ -785,6 +785,9 @@ extension SyncEngine {
     @discardableResult
     func cleanupRemoteSnapshots(keepLatest: Int? = nil) async throws -> Int {
         let keepCount = max(1, keepLatest ?? configuration.maxRemoteSnapshots)
+        if let pruned = try await provider.pruneSnapshots(keepLatest: keepCount) {
+            return pruned
+        }
         let snapshots = try await provider.listSnapshots(limit: 100)
         let sorted = snapshots.sorted {
             if $0.revision != $1.revision {
@@ -1117,6 +1120,7 @@ private extension SyncEngine {
         currentRunningBackgroundGeneration = backgroundGeneration
         lastErrorMessage = nil
         postStateChanged()
+        SyncProgress.report(.started)
 
         defer {
             currentRunningTask = nil
@@ -1156,10 +1160,12 @@ private extension SyncEngine {
                 scheduleDebouncedSync()
             }
 
+            SyncProgress.report(.finished(latestResult.action))
             return latestResult
         } catch {
             pendingFollowUpSync = false
             lastErrorMessage = error.localizedDescription
+            SyncProgress.report(.failed(error.localizedDescription))
             throw error
         }
     }
@@ -1471,7 +1477,8 @@ private extension SyncEngine {
 
     private func scheduleDebouncedSync() {
         debounceTask?.cancel()
-        let delaySeconds = configuration.autoSyncDebounceSeconds
+        // Fork: Google Drive only gets the changes, so it doesn't have to wait as long
+        let delaySeconds = usesGoogleDrive ? min(configuration.autoSyncDebounceSeconds, 20) : configuration.autoSyncDebounceSeconds
         debounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
             guard !Task.isCancelled, let self else { return }
