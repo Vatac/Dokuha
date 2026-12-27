@@ -350,6 +350,22 @@ struct TranslatorTests {
         try save("reader-english")
         #expect(reader.translateMenuItems().count == 3)
 
+        // one tap flips to Japanese and back, on the same page
+        let button = { reader.navigationItem.rightBarButtonItems?.last }
+        #expect(button()?.accessibilityIdentifier == "translate-english")
+        #expect(button()?.primaryAction != nil && button()?.menu != nil)
+        let page = reader.currentPage
+        reader.flipTranslation()
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        try save("reader-flipped")
+        #expect(button()?.accessibilityIdentifier == "translate-original")
+        #expect(TranslationStore.shared.pages(for: TranslationStore.identifier(manga: setup.manga, chapter: setup.chapter)) == nil)
+        reader.flipTranslation()
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        #expect(button()?.accessibilityIdentifier == "translate-english")
+        #expect(reader.currentPage == page)
+        #expect(reader.navigationItem.rightBarButtonItems?.count == 3)
+
         reader.navigationItem.setTitle(upper: TranslationManager.Phase.sending(112, 171).shortText, lower: "Chapter 12")
         try await Task.sleep(nanoseconds: 500_000_000)
         try save("reader-sending")

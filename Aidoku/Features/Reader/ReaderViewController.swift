@@ -42,7 +42,7 @@ class ReaderViewController: BaseObservingViewController {
         }
     }
     private var forceStartPage: Int?
-    private var currentPage = 1
+    private(set) var currentPage = 1
     private var currentPosition: Double?
     private var sessionReadPages: Set<Int> = []
     private var sessionStartDate: Date?
@@ -626,6 +626,7 @@ extension ReaderViewController {
             }
 
         navigationItem.setTitle(upper: volume, lower: title)
+        updateTranslateButton() // Fork: AI translator
         // re-apply theme title colors, since setTitle recreates the title view
         updateTextThemeOverride()
     }

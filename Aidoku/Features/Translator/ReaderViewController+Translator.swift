@@ -17,17 +17,50 @@ extension ReaderViewController {
         TranslationManager.shared.phase(for: translationIdentifier)?.shortText
     }
 
+    /// Tapping flips between English and Japanese once there is a translation, and holding opens the menu.
+    /// Before that, tapping opens the menu.
     func makeTranslateButton() -> UIBarButtonItem {
-        UIBarButtonItem(
-            title: ForkL10n.string("TRANSLATOR_TITLE"),
-            image: UIImage(systemName: "character.bubble"),
-            primaryAction: nil,
+        let info = TranslationManager.shared.phase(for: translationIdentifier) == nil
+            ? TranslationStore.shared.info(for: translationIdentifier)
+            : nil
+        let showsEnglish = info?.showsOriginal == false
+        let image = UIImage(systemName: showsEnglish ? "character.bubble.fill" : "character.bubble")
+        let flip = info.map { info in
+            UIAction(
+                title: ForkL10n.string(info.showsOriginal ? "TRANSLATOR_SHOW_ENGLISH" : "TRANSLATOR_SHOW_ORIGINAL"),
+                image: image
+            ) { [weak self] _ in
+                self?.flipTranslation()
+            }
+        }
+        let button = UIBarButtonItem(
+            title: flip == nil ? ForkL10n.string("TRANSLATOR_TITLE") : nil,
+            image: flip == nil ? image : nil,
+            primaryAction: flip,
             menu: UIMenu(children: [
                 UIDeferredMenuElement.uncached { [weak self] completion in
                     completion(self?.translateMenuItems() ?? [])
                 }
             ])
         )
+        button.accessibilityIdentifier = info.map { $0.showsOriginal ? "translate-original" : "translate-english" } ?? "translate-none"
+        return button
+    }
+
+    func updateTranslateButton() {
+        let new = makeTranslateButton()
+        guard
+            let index = navigationItem.rightBarButtonItems?.firstIndex(where: { $0.accessibilityIdentifier?.hasPrefix("translate-") == true }),
+            navigationItem.rightBarButtonItems?[index].accessibilityIdentifier != new.accessibilityIdentifier
+        else { return }
+        navigationItem.rightBarButtonItems?[index] = new
+    }
+
+    func flipTranslation() {
+        guard let info = TranslationStore.shared.info(for: translationIdentifier) else { return }
+        TranslationStore.shared.setShowsOriginal(!info.showsOriginal, for: translationIdentifier)
+        updateTranslateButton()
+        reloadCurrentChapter()
     }
 
     func translateMenuItems() -> [UIMenuElement] {
@@ -48,8 +81,7 @@ extension ReaderViewController {
                 title: ForkL10n.string(info.showsOriginal ? "TRANSLATOR_SHOW_ENGLISH" : "TRANSLATOR_SHOW_ORIGINAL"),
                 image: UIImage(systemName: "arrow.left.arrow.right")
             ) { [weak self] _ in
-                store.setShowsOriginal(!info.showsOriginal, for: identifier)
-                self?.reloadCurrentChapter()
+                self?.flipTranslation()
             },
             UIAction(
                 title: info.missing > 0
@@ -66,6 +98,7 @@ extension ReaderViewController {
             ) { [weak self] _ in
                 store.delete(identifier)
                 Task { await ChapterDrive.shared.delete(identifier) }
+                self?.updateTranslateButton()
                 self?.reloadCurrentChapter()
             }
         ]
