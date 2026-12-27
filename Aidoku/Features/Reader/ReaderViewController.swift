@@ -588,6 +588,19 @@ extension ReaderViewController {
         reader?.setChapter(chapter, startPage: currentPage)
     }
 
+    // Fork: AI translator, the chapters it reads first
+    func chaptersAhead(limit: Int) async -> [AidokuRunner.Chapter] {
+        guard limit > 0 else { return [] }
+        let chapter = chapter
+        if chapterList.isEmpty {
+            await loadChapterList()
+        }
+        return ReadAhead.chapters(after: chapter, in: chapterList, limit: limit) { next in
+            let identifier = ChapterIdentifier(sourceKey: manga.sourceKey, mangaKey: manga.key, chapterKey: next.key)
+            return !next.locked || DownloadManager.shared.getDownloadStatus(for: identifier) == .finished
+        }
+    }
+
     // Fork: AI translator
     func reloadCurrentChapter() {
         reader?.setChapter(chapter, startPage: currentPage)

@@ -18,6 +18,7 @@ workflows:
             -archivePath build/Dokuha.xcarchive \
             -skipPackagePluginValidation \
             CURRENT_PROJECT_VERSION="$((1000 + PROJECT_BUILD_NUMBER))" \
+            GOOGLE_DRIVE_CLIENT_ID="${GOOGLE_DRIVE_CLIENT_ID:-}" \
             DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
             > output/build.log 2>&1 || { grep -E "error:|\*\* " output/build.log | sort -u | head -60; tail -20 output/build.log; exit 1; }
           APP=build/Dokuha.xcarchive/Products/Applications/Aidoku.app
@@ -34,6 +35,9 @@ workflows:
             -scheme Aidoku \
             -destination "platform=iOS Simulator,id=$DEVICE" \
             -only-testing:AidokuTests/TranslatorTests \
+            -only-testing:AidokuTests/GoogleDriveTests \
+            -only-testing:AidokuTests/SyncEngineTests \
+            -only-testing:AidokuTests/SyncSettingsViewModelTests \
             -skipPackagePluginValidation \
             CODE_SIGN_IDENTITY=- > output/test.log 2>&1
           RESULT=$?

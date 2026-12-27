@@ -75,6 +75,9 @@ private final class FakeComputer: URLProtocol {
         }
         switch line {
             case "GET /health": return (200, Data(#"{"app": "dokuha-translator", "version": 1, "engine": "claude"}"#.utf8))
+            case "POST /ahead": return (200, Data(#"{"need": [13, 14.5]}"#.utf8))
+            case "POST /info":
+                return (200, Data(#"{"title": "Like Snow", "description": "A story.", "tags": ["Romance", "School"]}"#.utf8))
             case "POST /jobs": return job("uploading", have: "[1]")
             case "POST /jobs/abc/start": return job("queued", "Starting")
             case "GET /jobs/abc":
@@ -212,6 +215,83 @@ struct TranslatorTests {
         #expect(TranslationStore.shared.pages(for: setup.identifier) == nil)
     }
 
+    private static func chapter(_ number: Float, key: String? = nil, group: String? = nil, language: String? = nil) -> AidokuRunner.Chapter {
+        .init(key: key ?? "\(number)", chapterNumber: number, scanlators: group.map { [$0] }, language: language)
+    }
+
+    @Test func picksTheNextChaptersToReadFirst() {
+        let list = [
+            Self.chapter(16), Self.chapter(14.5), Self.chapter(14), Self.chapter(13, key: "other", group: "B"),
+            Self.chapter(13, key: "same", group: "A"), Self.chapter(13, key: "french", language: "fr"),
+            Self.chapter(15, key: "locked"), Self.chapter(12, group: "A"), Self.chapter(11)
+        ]
+        func keys(_ limit: Int, from current: AidokuRunner.Chapter) -> [String] {
+            ReadAhead.chapters(after: current, in: list, limit: limit) { $0.key != "locked" }.map(\.key)
+        }
+        #expect(keys(3, from: Self.chapter(12, group: "A")) == ["same", "14.0", "14.5"])
+        #expect(keys(5, from: Self.chapter(12, group: "A")) == ["same", "14.0", "14.5", "16.0"])
+        #expect(keys(0, from: Self.chapter(12)).isEmpty)
+        #expect(keys(5, from: Self.chapter(16)).isEmpty)
+        #expect(keys(5, from: .init(key: "extra")).isEmpty)
+    }
+
+    @Test func sendsLaterChaptersBeforeStarting() async throws {
+        let setup = try makeSetup()
+        defer { TranslationStore.shared.delete(setup.identifier) }
+        FakeComputer.reset(english: Self.picture("English", color: .systemGreen))
+        var phases: Set<String> = []
+        let manager = makeManager()
+        let token = NotificationCenter.default.addObserver(forName: .translationChanged, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                if case let .readingAhead(done, total) = manager.phase(for: setup.identifier) {
+                    phases.insert("\(done)/\(total)")
+                }
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        let ahead = [Self.chapter(13), Self.chapter(14), Self.chapter(14.5)]
+        await manager.translate(source: setup.source, manga: setup.manga, chapter: setup.chapter, ahead: ahead, again: false)?.value
+
+        // 14 was read before, so only 13 and 14.5 are sent. The chapter itself is started last.
+        let posts = FakeComputer.requests.filter { $0.hasPrefix("POST") }
+        #expect(posts == [
+            "POST /jobs", "POST /ahead", "POST /jobs", "POST /jobs/abc/start", "POST /jobs", "POST /jobs/abc/start", "POST /jobs/abc/start"
+        ])
+        #expect(phases == ["1/2", "2/2"])
+        #expect(TranslationStore.shared.pages(for: setup.identifier)?.count == 3)
+    }
+
+    @Test func translatesTheTitlePage() async throws {
+        FakeComputer.reset(english: Data())
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { file.removeItem() }
+        func makeTitles() -> TitleTranslations {
+            .init(file: file) { .init(baseURL: URL(string: "http://100.100.1.2:8377")!, code: "GOOD", session: FakeComputer.session) }
+        }
+        var manga = AidokuRunner.Manga(
+            sourceKey: "translator-test",
+            key: UUID().uuidString,
+            title: "雪",
+            description: "話",
+            tags: ["恋愛", "学園"]
+        )
+        let titles = makeTitles()
+        #expect(titles.shown(for: manga).title == "雪")
+        await titles.translate(manga)
+        #expect(titles.failure == nil)
+
+        let saved = makeTitles() // as after opening the app again
+        #expect(saved.shown(for: manga) == .init(title: "Like Snow", description: "A story.", tags: ["Romance", "School"]))
+        #expect(saved.originalTag("School", of: manga) == "学園")
+        #expect(saved.originalTag("Other", of: manga) == "Other")
+        await saved.setShowsOriginal(true, for: manga)
+        #expect(saved.shown(for: manga).title == "雪")
+        await saved.setShowsOriginal(false, for: manga)
+        manga.title = "My own title"
+        #expect(saved.shown(for: manga).title == "My own title")
+        #expect(saved.shown(for: manga).description == "A story.")
+    }
+
     /// Saves pictures of the real screens when the check workflow asks for them.
     @Test func screenshots() async throws {
         let setup = try makeSetup()
@@ -238,6 +318,25 @@ struct TranslatorTests {
 
         try await show(UIHostingController(rootView: TranslatorSetupSheet()))
         try save("settings")
+
+        try await show(UINavigationController(rootViewController: UIHostingController(rootView: GoogleDriveSettingsView())))
+        try save("drive")
+
+        var manga = setup.manga
+        manga.title = "それは、降り積もる雪のような。"
+        manga.description = "売れないバイト青年と、元トップアイドルの少女が出会う。"
+        manga.tags = ["恋愛", "日常"]
+        TitleTranslations.shared.remember(
+            original: .init(title: manga.title, description: manga.description ?? "", tags: manga.tags ?? []),
+            english: .init(
+                title: "It's Like the Falling Snow",
+                description: "A struggling young man who gets by on part-time work meets a girl who was once a top idol.",
+                tags: ["Romance", "Slice of Life"]
+            ),
+            for: manga
+        )
+        try await show(UINavigationController(rootViewController: MangaViewController(source: setup.source, manga: manga, parent: nil)))
+        try save("title-page")
 
         let reader = ReaderViewController(source: setup.source, manga: setup.manga, chapter: setup.chapter)
         try await show(UINavigationController(rootViewController: reader))

@@ -95,13 +95,34 @@ struct TranslatorClient: Sendable {
         let title: String
         let chapter: Double
         let pages: Int
-        let again: Bool
+        var again = false
+        /// Later chapters to read first, by number.
+        var ahead: [Double] = []
+        /// "read" only reads the chapter, for a chapter before it.
+        var kind: String?
 
         enum CodingKeys: String, CodingKey {
             case series
             case chapterKey = "chapter_key"
-            case title, chapter, pages, again
+            case title, chapter, pages, again, ahead, kind
         }
+    }
+
+    private struct AheadRequest: Encodable {
+        let series: String
+        let title: String
+        let chapters: [Double]
+    }
+
+    private struct AheadAnswer: Decodable {
+        let need: [Double]
+    }
+
+    private struct InfoRequest: Encodable {
+        let series: String
+        let title: String
+        let description: String
+        let tags: [String]
     }
 
     private struct Health: Decodable {
@@ -141,6 +162,18 @@ struct TranslatorClient: Sendable {
         try await decode(Job.self, from: send("POST", "jobs", body: JSONEncoder().encode(chapter)))
     }
 
+    /// Which of these later chapters the computer has not read yet.
+    func unread(_ chapters: [Double], series: String, title: String) async throws -> [Double] {
+        let request = AheadRequest(series: series, title: title, chapters: chapters)
+        return try await decode(AheadAnswer.self, from: send("POST", "ahead", body: JSONEncoder().encode(request))).need
+    }
+
+    func translateInfo(_ text: TitleTranslations.Text, series: String) async throws -> TitleTranslations.Text {
+        let request = InfoRequest(series: series, title: text.title, description: text.description, tags: text.tags)
+        let data = try await send("POST", "info", body: JSONEncoder().encode(request), timeout: 240)
+        return try decode(TitleTranslations.Text.self, from: data)
+    }
+
     func upload(_ data: Data, page: Int, job: String) async throws {
         _ = try await send("PUT", "jobs/\(job)/pages/\(page)", body: data)
     }
@@ -165,9 +198,10 @@ struct TranslatorClient: Sendable {
         }
     }
 
-    private func send(_ method: String, _ path: String, body: Data? = nil) async throws -> Data {
+    private func send(_ method: String, _ path: String, body: Data? = nil, timeout: TimeInterval = 20) async throws -> Data {
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.httpMethod = method
+        request.timeoutInterval = timeout
         request.setValue("Bearer \(code)", forHTTPHeaderField: "Authorization")
         let data: Data
         let response: URLResponse

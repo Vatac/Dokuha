@@ -43,6 +43,7 @@ struct MangaDetailsHeaderView: View {
     var onReadButtonPressed: (() -> Void)?
 
     @EnvironmentObject private var path: NavigationCoordinator
+    @ObservedObject private var titleTranslations = TitleTranslations.shared // Fork: AI translator
 
     @State private var readButtonText = NSLocalizedString("LOADING_ELLIPSIS")
     @State private var readButtonDisabled = true
@@ -138,7 +139,7 @@ struct MangaDetailsHeaderView: View {
                     Button {
                         onTitlePressed?()
                     } label: {
-                        Text(manga.title)
+                        Text(titleTranslations.shown(for: manga).title)
                             .lineLimit(4)
                             .font(.system(.title2).weight(.semibold))
                             .foregroundStyle(.primary)
@@ -190,7 +191,18 @@ struct MangaDetailsHeaderView: View {
             .padding(.bottom, 14)
             .padding(.horizontal, 20)
 
-            if let description = manga.description, !description.isEmpty {
+            if titleTranslations.isBusy(manga) {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(ForkL10n.string("TRANSLATOR_PHASE_TRANSLATING"))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.bottom, 12)
+                .padding(.horizontal, 20)
+            }
+
+            let description = titleTranslations.shown(for: manga).description
+            if !description.isEmpty {
                 ExpandableTextView(text: description, expanded: $descriptionExpanded)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 12)
@@ -389,12 +401,13 @@ struct MangaDetailsHeaderView: View {
 
     @ContentBuilder
     var tagsView: some View {
-        if let tags = manga.tags, !tags.isEmpty {
+        let tags = titleTranslations.shown(for: manga).tags
+        if !tags.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(manga.tags ?? [], id: \.self) { tag in
+                    ForEach(tags, id: \.self) { tag in
                         let label = TagView(text: tag)
-                        if let source, let filter = source.matchingGenreFilter(for: tag) {
+                        if let source, let filter = source.matchingGenreFilter(for: titleTranslations.originalTag(tag, of: manga)) {
                             Button {
                                 let viewController = MangaListViewController(source: source, title: tag)
                                 viewController.getEntries = { page in

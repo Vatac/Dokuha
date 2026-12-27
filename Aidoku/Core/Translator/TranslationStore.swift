@@ -14,12 +14,23 @@ final class TranslationStore: @unchecked Sendable {
         directory: FileManager.default.applicationSupportDirectory.appendingPathComponent("Translations", isDirectory: true)
     )
 
-    struct Info: Codable, Equatable {
+    struct Info: Codable, Equatable, Sendable {
         /// Each translation gets its own folder, so image caches never show an older one.
         let folder: String
         let pages: Int
         let missing: Int
         var showsOriginal = false
+        /// What the chapter is called on Google Drive.
+        var name: String?
+        /// The copy on Google Drive, once there is one.
+        var driveID: String?
+    }
+
+    struct Saved: Equatable, Sendable {
+        let key: String
+        let info: Info
+        let pages: URL
+        let date: Date
     }
 
     let directory: URL
@@ -66,12 +77,19 @@ final class TranslationStore: @unchecked Sendable {
     }
 
     /// Takes over a folder of finished pages made with `temporaryFolder()`.
-    func save(from temporary: URL, pages: Int, missing: Int, for chapter: ChapterIdentifier) throws {
+    func save(
+        from temporary: URL,
+        pages: Int,
+        missing: Int,
+        name: String? = nil,
+        driveID: String? = nil,
+        for chapter: ChapterIdentifier
+    ) throws {
         lock.lock()
         defer { lock.unlock() }
         let folder = folder(for: chapter)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let info = Info(folder: UUID().uuidString, pages: pages, missing: missing)
+        let info = Info(folder: UUID().uuidString, pages: pages, missing: missing, name: name, driveID: driveID)
         try FileManager.default.moveItem(at: temporary, to: folder.appendingPathComponent(info.folder, isDirectory: true))
         try write(info, in: folder)
         for old in folder.contents where old.isDirectory && old.lastPathComponent != info.folder {
@@ -99,6 +117,40 @@ final class TranslationStore: @unchecked Sendable {
         changes += 1
     }
 
+    /// Every translated chapter on this device, newest first.
+    func saved() -> [Saved] {
+        lock.lock()
+        defer { lock.unlock() }
+        return readSaved()
+    }
+
+    /// Does nothing if the chapter was translated again while it was being sent.
+    func setDriveID(_ id: String, for saved: Saved) {
+        lock.lock()
+        defer { lock.unlock() }
+        let folder = directory.appendingPathComponent(saved.key, isDirectory: true)
+        guard var info = readInfo(in: folder), info.folder == saved.info.folder else { return }
+        info.driveID = id
+        try? write(info, in: folder)
+    }
+
+    /// Removes the chapters opened longest ago, but only ones that are on Google Drive.
+    func freeSpace(keeping count: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        for chapter in readSaved().dropFirst(count) where chapter.info.driveID != nil {
+            directory.appendingPathComponent(chapter.key, isDirectory: true).removeItem()
+        }
+    }
+
+    /// Remembers that the chapter was just opened.
+    func touch(_ chapter: ChapterIdentifier) {
+        lock.lock()
+        defer { lock.unlock() }
+        let file = folder(for: chapter).appendingPathComponent("info.json")
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+    }
+
     func temporaryFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Translation-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -109,10 +161,29 @@ final class TranslationStore: @unchecked Sendable {
         String(format: "%04d.jpg", page)
     }
 
-    private func folder(for chapter: ChapterIdentifier) -> URL {
+    static func key(for chapter: ChapterIdentifier) -> String {
         let text = [chapter.sourceKey, chapter.mangaKey, chapter.chapterKey].joined(separator: "\n")
         let hash = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
-        return directory.appendingPathComponent(String(hash.prefix(32)), isDirectory: true)
+        return String(hash.prefix(32))
+    }
+
+    private func folder(for chapter: ChapterIdentifier) -> URL {
+        directory.appendingPathComponent(Self.key(for: chapter), isDirectory: true)
+    }
+
+    private func readSaved() -> [Saved] {
+        directory.contents.compactMap { folder -> Saved? in
+            guard let info = readInfo(in: folder) else { return nil }
+            let file = folder.appendingPathComponent("info.json")
+            let date = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+            return .init(
+                key: folder.lastPathComponent,
+                info: info,
+                pages: folder.appendingPathComponent(info.folder, isDirectory: true),
+                date: date ?? .distantPast
+            )
+        }
+        .sorted { $0.date > $1.date }
     }
 
     private func readInfo(in folder: URL) -> Info? {

@@ -357,6 +357,9 @@ extension SettingsView {
         } else if key == "Translator" {
             // Fork: AI translator
             TranslatorSettingsView()
+        } else if key == "GoogleDrive" {
+            // Fork: Google Drive
+            GoogleDriveSettingsView()
         } else if key == "Backups" {
             BackupsView().environmentObject(path)
         } else if key == "Downloads" {

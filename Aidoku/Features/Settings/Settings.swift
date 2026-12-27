@@ -118,6 +118,16 @@ enum Settings {
                     icon: .system(name: "character.bubble.fill", color: "green", inset: 4)
                 ))
             ),
+            // Fork: Google Drive
+            .init(
+                key: "GoogleDrive",
+                title: ForkL10n.string("DRIVE_TITLE"),
+                value: .page(.init(
+                    items: [],
+                    inlineTitle: true,
+                    icon: .system(name: "externaldrive.fill.badge.icloud", color: "blue", inset: 4)
+                ))
+            ),
             .init(
                 title: NSLocalizedString("ADVANCED"),
                 value: .page(.init(

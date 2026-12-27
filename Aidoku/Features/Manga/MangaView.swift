@@ -333,6 +333,7 @@ extension MangaView {
             )
             .environmentObject(path)
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+            .modifier(TitleTranslationAlert()) // Fork: AI translator
         }
         .listRowInsets(.zero)
         .listRowBackground(Color.clear)
@@ -606,12 +607,26 @@ extension MangaView {
                 let viewController = SwiftUINavigationViewController(rootView: migrateView)
                 path.present(viewController)
             },
+            translateTitle: translateTitle,
             showShareSheet: showShareSheet(item:),
             removeDownloads: {
                 showRemoveAllConfirm = true
             },
             editMode: $editMode
         ).equatable()
+    }
+
+    // Fork: AI translator
+    func translateTitle() {
+        if AppSettings.general.incognitoMode.get() {
+            TitleTranslations.shared.failure = ForkL10n.string("TRANSLATOR_ERROR_INCOGNITO")
+        } else if TranslatorSettings.address.isEmpty || TranslatorSettings.code.isEmpty {
+            path.present(UIHostingController(rootView: TranslatorSetupSheet()))
+        } else {
+            Task {
+                await TitleTranslations.shared.translate(viewModel.manga)
+            }
+        }
     }
 
     func downloadChapters(unread: Bool, limit: Int? = nil) {
@@ -895,6 +910,7 @@ private struct ChapterCellView<T: View>: View, Equatable {
 }
 
 private struct RightNavbarButton: View, Equatable {
+    private let viewModel: MangaView.ViewModel
     private let bookmarked: Bool
     private let isLocal: Bool
     private let hasCategories: Bool
@@ -911,6 +927,7 @@ private struct RightNavbarButton: View, Equatable {
     let editCategories: () -> Void
     let editMetadata: () -> Void
     let migrate: () -> Void
+    let translateTitle: () -> Void
     let showShareSheet: (URL) -> Void
     let removeDownloads: () -> Void
 
@@ -926,10 +943,12 @@ private struct RightNavbarButton: View, Equatable {
         editCategories: @escaping () -> Void,
         editMetadata: @escaping () -> Void,
         migrate: @escaping () -> Void,
+        translateTitle: @escaping () -> Void,
         showShareSheet: @escaping (URL) -> Void,
         removeDownloads: @escaping () -> Void,
         editMode: Binding<EditMode>
     ) {
+        self.viewModel = viewModel
         self.bookmarked = viewModel.bookmarked
         self.isLocal = viewModel.manga.isLocal()
         self.hasCategories = viewModel.hasCategories
@@ -947,6 +966,7 @@ private struct RightNavbarButton: View, Equatable {
         self.editCategories = editCategories
         self.editMetadata = editMetadata
         self.migrate = migrate
+        self.translateTitle = translateTitle
         self.showShareSheet = showShareSheet
         self.removeDownloads = removeDownloads
 
@@ -966,6 +986,8 @@ private struct RightNavbarButton: View, Equatable {
                         }
                     }
                 }
+
+                TitleTranslationMenu(viewModel: viewModel, translate: translateTitle)
 
                 Section {
                     Menu(NSLocalizedString("MARK_ALL")) {

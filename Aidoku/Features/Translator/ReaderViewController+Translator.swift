@@ -65,6 +65,7 @@ extension ReaderViewController {
                 attributes: .destructive
             ) { [weak self] _ in
                 store.delete(identifier)
+                Task { await ChapterDrive.shared.delete(identifier) }
                 self?.reloadCurrentChapter()
             }
         ]
@@ -76,7 +77,11 @@ extension ReaderViewController {
         } else if TranslatorSettings.address.isEmpty || TranslatorSettings.code.isEmpty {
             present(UIHostingController(rootView: TranslatorSetupSheet()), animated: true)
         } else {
-            TranslationManager.shared.translate(source: source, manga: manga, chapter: chapter, again: again)
+            let chapter = chapter
+            Task {
+                let ahead = await chaptersAhead(limit: ReadAhead.limit)
+                TranslationManager.shared.translate(source: source, manga: manga, chapter: chapter, ahead: ahead, again: again)
+            }
         }
     }
 
@@ -94,7 +99,13 @@ extension ReaderViewController {
     }
 
     func resumeTranslation() {
-        TranslationManager.shared.resume(translationIdentifier)
+        let identifier = translationIdentifier
+        TranslationStore.shared.touch(identifier)
+        TranslationManager.shared.resume(identifier, name: TranslationManager.name(manga: manga, chapter: chapter))
+        if !AppSettings.general.incognitoMode.get(), ChapterDrive.followsWifiSetting() {
+            TranslationManager.shared.fetchSaved(identifier)
+        }
+        Task { await ChapterDrive.shared.uploadWaiting() }
     }
 
     private func showTranslatorMessage(_ message: String) {

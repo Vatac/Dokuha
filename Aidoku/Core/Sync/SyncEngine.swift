@@ -267,7 +267,8 @@ actor SyncEngine {
 
     let configuration: SyncConfiguration
     private let keychain: SyncKeychainStoreProtocol
-    private let provider: SyncStorageProvider
+    private let serverProvider: SyncStorageProvider
+    private let driveProvider: SyncStorageProvider
     private let tombstoneStore: SyncTombstoneStore
     private let logStore: SyncLogStore
     private let snapshotSource: SyncSnapshotSource
@@ -296,6 +297,7 @@ actor SyncEngine {
         configuration: SyncConfiguration = SyncConfiguration(),
         keychain: SyncKeychainStoreProtocol = SyncKeychainStore(),
         provider: SyncStorageProvider? = nil,
+        driveProvider: SyncStorageProvider = GoogleDriveSyncProvider(),
         tombstoneStore: SyncTombstoneStore = .shared,
         logStore: SyncLogStore = .shared,
         snapshotSource: SyncSnapshotSource = BackupManagerSnapshotSource(),
@@ -307,7 +309,8 @@ actor SyncEngine {
     ) {
         self.configuration = configuration
         self.keychain = keychain
-        self.provider = provider ?? PocketBaseSyncProvider(
+        self.driveProvider = driveProvider
+        self.serverProvider = provider ?? PocketBaseSyncProvider(
             configuration: configuration,
             keychain: keychain,
             logStore: logStore,
@@ -321,6 +324,15 @@ actor SyncEngine {
         self.backgroundCoordinator = BackgroundFlushCoordinator(taskManager: backgroundTaskManager)
         self.backgroundSettleDelayNanoseconds = backgroundSettleDelayNanoseconds
         self.nowProvider = nowProvider
+    }
+
+    // Fork: Google Drive can take the place of the sync server
+    nonisolated var usesGoogleDrive: Bool {
+        configuration.providerId == GoogleDriveSyncProvider.id
+    }
+
+    private nonisolated var provider: SyncStorageProvider {
+        usesGoogleDrive ? driveProvider : serverProvider
     }
 
     // MARK: - Lifecycle
@@ -505,7 +517,7 @@ actor SyncEngine {
 
         return SyncStatusSnapshot(
             indicator: indicator,
-            serverURL: configuration.serverURL,
+            serverURL: usesGoogleDrive ? "Google Drive" : configuration.serverURL,
             lastSyncedAt: configuration.lastSyncedAt,
             lastSyncedRevision: configuration.lastSyncedRevision,
             hasPendingChanges: hasPending,
@@ -706,6 +718,32 @@ extension SyncEngine {
         configuration.isEnabled = false
         lastErrorMessage = nil
         await logStore.log(level: .info, category: "auth", message: "Signed out of PocketBase.")
+    }
+
+    /// Fork: Turns library sync through Google Drive on or off.
+    func setUsesGoogleDrive(_ isOn: Bool, account: String? = nil) async {
+        debounceTask?.cancel()
+        debounceTask = nil
+        pendingFollowUpSync = false
+
+        await acquireExclusiveLock()
+        defer {
+            releaseExclusiveLock()
+            postStateChanged()
+        }
+
+        let identity = "\(GoogleDriveSyncProvider.id):\(account ?? "")"
+        if isOn, !usesGoogleDrive || configuration.lastSyncedUserId != identity {
+            configuration.resetSyncProgress()
+            tombstoneStore.reset()
+            configuration.lastSyncedUserId = identity
+        }
+        if isOn || usesGoogleDrive {
+            configuration.providerId = isOn ? GoogleDriveSyncProvider.id : "pocketbase"
+            configuration.isEnabled = isOn
+        }
+        lastErrorMessage = nil
+        await logStore.log(level: .info, category: "auth", message: "Google Drive library sync turned \(isOn ? "on" : "off").")
     }
 
     func deleteRemoteSnapshot(id: String) async throws {

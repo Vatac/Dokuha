@@ -28,8 +28,10 @@ struct SyncSettingsView: View {
     var body: some View {
         List {
             statusSection
-            connectionSection
-            healthAndSetupSection
+            if !viewModel.engine.usesGoogleDrive { // Fork: that is set up on its own page
+                connectionSection
+                healthAndSetupSection
+            }
             optionsSection
             diagnosticsSection
         }

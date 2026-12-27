@@ -15,6 +15,7 @@ struct TranslatorSettingsView: View {
 
     @State private var address = TranslatorSettings.address
     @State private var code = TranslatorSettings.code
+    @AppStorage(ReadAhead.settingKey) private var readAhead = 5
     @State private var isTesting = false
     @State private var result: TestResult?
     @State private var storageSize: Int64 = 0
@@ -57,6 +58,17 @@ struct TranslatorSettingsView: View {
                 Text(ForkL10n.string("TRANSLATOR_COMPUTER"))
             } footer: {
                 Text(ForkL10n.string("TRANSLATOR_SETUP_INFO"))
+            }
+
+            Section {
+                Picker(ForkL10n.string("TRANSLATOR_READ_AHEAD"), selection: $readAhead) {
+                    ForEach(ReadAhead.options, id: \.self) { count in
+                        Text(count == 0 ? ForkL10n.string("TRANSLATOR_READ_AHEAD_OFF") : ForkL10n.format("TRANSLATOR_READ_AHEAD_COUNT", count))
+                            .tag(count)
+                    }
+                }
+            } footer: {
+                Text(ForkL10n.string("TRANSLATOR_READ_AHEAD_INFO"))
             }
 
             Section {

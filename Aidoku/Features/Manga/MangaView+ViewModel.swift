@@ -120,6 +120,9 @@ extension MangaView.ViewModel {
                             return
                         }
                         await self.loadBookmarked()
+                        if name == .addToLibrary { // Fork: AI translator
+                            await TitleTranslations.shared.updateLibrary(self.manga)
+                        }
                     }
                 }
                 .store(in: &cancellables)

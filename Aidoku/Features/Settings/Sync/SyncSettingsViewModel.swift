@@ -70,7 +70,9 @@ final class SyncSettingsViewModel: ObservableObject {
         config.ensureDefaultDeviceName()
 
         let session = engine.pocketBaseProvider?.currentSession()
-        self.signedInEmail = session.map { $0.email.isEmpty ? $0.userId : $0.email }
+        self.signedInEmail = engine.usesGoogleDrive
+            ? GoogleDriveAuth.shared.email
+            : session.map { $0.email.isEmpty ? $0.userId : $0.email }
         self.isEnabled = config.isEnabled
         self.serverURLInput = config.serverURL ?? ""
         self.collectionNameInput = config.collectionName
@@ -149,7 +151,9 @@ final class SyncSettingsViewModel: ObservableObject {
         status = await engine.currentStatus()
         let config = engine.configuration
         isEnabled = config.isEnabled
-        if let session = engine.pocketBaseProvider?.currentSession() {
+        if engine.usesGoogleDrive {
+            signedInEmail = GoogleDriveAuth.shared.email
+        } else if let session = engine.pocketBaseProvider?.currentSession() {
             signedInEmail = session.email.isEmpty ? session.userId : session.email
         } else {
             signedInEmail = nil
@@ -225,7 +229,7 @@ final class SyncSettingsViewModel: ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool) async {
-        if enabled {
+        if enabled, !engine.usesGoogleDrive {
             let trimmedInput = serverURLInput.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmedInput.isEmpty {
                 guard await saveConnectionSettings(requireServerURL: true, showBanner: false) else {
