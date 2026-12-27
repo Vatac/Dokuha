@@ -212,7 +212,8 @@ class ReaderViewController: BaseObservingViewController {
                 style: .plain,
                 target: self,
                 action: #selector(openReaderSettings)
-            )
+            ),
+            makeTranslateButton() // Fork: AI translator
         ]
 
         // fix navbar being clear
@@ -294,6 +295,7 @@ class ReaderViewController: BaseObservingViewController {
 
         // load chapter list
         loadCurrentChapter()
+        resumeTranslation() // Fork: AI translator
     }
 
     override func constrain() {
@@ -312,6 +314,7 @@ class ReaderViewController: BaseObservingViewController {
     }
 
     override func observe() {
+        observeTranslations() // Fork: AI translator
         addObserver(forName: "Reader.readingMode.\(manga.identifier)") { [weak self] _ in
             guard let self else { return }
             self.setReadingMode(UserDefaults.standard.string(forKey: "Reader.readingMode.\(self.manga.identifier)"))
@@ -585,9 +588,16 @@ extension ReaderViewController {
         reader?.setChapter(chapter, startPage: currentPage)
     }
 
+    // Fork: AI translator
+    func reloadCurrentChapter() {
+        reader?.setChapter(chapter, startPage: currentPage)
+    }
+
     func loadNavbarTitle() {
         let volume: String? =
-            if chapter.chapterNumber != nil, let volumeNum = chapter.volumeNumber {
+            if let translationStatus { // Fork: AI translator progress
+                translationStatus
+            } else if chapter.chapterNumber != nil, let volumeNum = chapter.volumeNumber {
                 String(format: NSLocalizedString("VOLUME_X"), volumeNum)
             } else {
                 nil
@@ -1064,6 +1074,7 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         configureDictionaryLookupGesture()
         configureDictionaryOverlayInteractionMode()
         loadNavbarTitle()
+        resumeTranslation() // Fork: AI translator
     }
 
     func setCurrentPage(_ page: Int, position: Double? = nil) {

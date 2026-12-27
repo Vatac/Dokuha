@@ -1,0 +1,48 @@
+name: Translator Check
+
+on:
+  push:
+    branches: [translator]
+    paths:
+      - ".github/workflows/translator-check.yml"
+      - "Aidoku/**"
+      - "AidokuTests/Translator/**"
+  workflow_dispatch:
+
+concurrency:
+  group: translator-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test in an iPhone simulator
+        run: |
+          set -o pipefail
+          DEVICE="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for name in sorted(devices, reverse=True) if "iOS" in name for d in devices[name] if d["name"].startswith("iPhone")))
+          ')"
+          xcodebuild test \
+            -scheme Aidoku \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -only-testing:AidokuTests/TranslatorTests \
+            -skipPackagePluginValidation \
+            CODE_SIGN_IDENTITY=- 2>&1 | tee build.log | grep -E "error:|✘|✔|\*\* |Testing failed" || { tail -60 build.log; exit 1; }
+          grep -q "TEST SUCCEEDED" build.log
+
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: /tmp/translator-screenshots
+          if-no-files-found: ignore

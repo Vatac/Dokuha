@@ -1,0 +1,106 @@
+//
+//  ReaderViewController+Translator.swift
+//  Aidoku
+//
+//  Fork: the Translate button in the reader.
+//
+
+import SwiftUI
+import UIKit
+
+extension ReaderViewController {
+    private var translationIdentifier: ChapterIdentifier {
+        TranslationStore.identifier(manga: manga, chapter: chapter)
+    }
+
+    var translationStatus: String? {
+        TranslationManager.shared.phase(for: translationIdentifier)?.shortText
+    }
+
+    func makeTranslateButton() -> UIBarButtonItem {
+        UIBarButtonItem(
+            title: ForkL10n.string("TRANSLATOR_TITLE"),
+            image: UIImage(systemName: "character.bubble"),
+            primaryAction: nil,
+            menu: UIMenu(children: [
+                UIDeferredMenuElement.uncached { [weak self] completion in
+                    completion(self?.translateMenuItems() ?? [])
+                }
+            ])
+        )
+    }
+
+    func translateMenuItems() -> [UIMenuElement] {
+        let identifier = translationIdentifier
+        let store = TranslationStore.shared
+        if let phase = TranslationManager.shared.phase(for: identifier) {
+            return [UIAction(title: phase.detail, attributes: .disabled) { _ in }]
+        }
+        guard let info = store.info(for: identifier) else {
+            return [
+                UIAction(title: ForkL10n.string("TRANSLATOR_TRANSLATE"), image: UIImage(systemName: "character.bubble")) { [weak self] _ in
+                    self?.translate(again: false)
+                }
+            ]
+        }
+        return [
+            UIAction(
+                title: ForkL10n.string(info.showsOriginal ? "TRANSLATOR_SHOW_ENGLISH" : "TRANSLATOR_SHOW_ORIGINAL"),
+                image: UIImage(systemName: "arrow.left.arrow.right")
+            ) { [weak self] _ in
+                store.setShowsOriginal(!info.showsOriginal, for: identifier)
+                self?.reloadCurrentChapter()
+            },
+            UIAction(
+                title: info.missing > 0
+                    ? ForkL10n.format("TRANSLATOR_FILL_MISSING", info.missing)
+                    : ForkL10n.string("TRANSLATOR_AGAIN"),
+                image: UIImage(systemName: "arrow.clockwise")
+            ) { [weak self] _ in
+                self?.translate(again: true)
+            },
+            UIAction(
+                title: ForkL10n.string("TRANSLATOR_DELETE"),
+                image: UIImage(systemName: "trash"),
+                attributes: .destructive
+            ) { [weak self] _ in
+                store.delete(identifier)
+                self?.reloadCurrentChapter()
+            }
+        ]
+    }
+
+    private func translate(again: Bool) {
+        if AppSettings.general.incognitoMode.get() {
+            showTranslatorMessage(ForkL10n.string("TRANSLATOR_ERROR_INCOGNITO"))
+        } else if TranslatorSettings.address.isEmpty || TranslatorSettings.code.isEmpty {
+            present(UIHostingController(rootView: TranslatorSetupSheet()), animated: true)
+        } else {
+            TranslationManager.shared.translate(source: source, manga: manga, chapter: chapter, again: again)
+        }
+    }
+
+    func observeTranslations() {
+        addObserver(forName: .translationChanged) { [weak self] notification in
+            guard let self, notification.object as? ChapterIdentifier == self.translationIdentifier else { return }
+            self.loadNavbarTitle()
+            if notification.userInfo?["finished"] as? Bool == true {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                self.reloadCurrentChapter()
+            } else if let error = notification.userInfo?["error"] as? String {
+                self.showTranslatorMessage(error)
+            }
+        }
+    }
+
+    func resumeTranslation() {
+        TranslationManager.shared.resume(translationIdentifier)
+    }
+
+    private func showTranslatorMessage(_ message: String) {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: ForkL10n.string("TRANSLATOR_TITLE"), message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: NSLocalizedString("OK"), style: .cancel))
+        present(alert, animated: true)
+    }
+}

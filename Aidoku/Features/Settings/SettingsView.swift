@@ -354,6 +354,9 @@ extension SettingsView {
         } else if key == "Sync" {
             // Fork: PocketBase Sync dashboard
             SyncSettingsView().environmentObject(path)
+        } else if key == "Translator" {
+            // Fork: AI translator
+            TranslatorSettingsView()
         } else if key == "Backups" {
             BackupsView().environmentObject(path)
         } else if key == "Downloads" {

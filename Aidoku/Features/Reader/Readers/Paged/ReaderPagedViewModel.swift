@@ -19,6 +19,8 @@ class ReaderPagedViewModel {
 
     var preloadedChapter: AidokuRunner.Chapter?
     var preloadedPages: [Page] = []
+    // Fork: pages loaded before a translation was added or switched must not be reused
+    private var translationRevision = TranslationStore.shared.revision
 
     init(
         source: AidokuRunner.Source?,
@@ -31,6 +33,7 @@ class ReaderPagedViewModel {
     }
 
     func loadPages(chapter: AidokuRunner.Chapter) async {
+        dropOutdatedPreload()
         if preloadedChapter == chapter {
             pages = preloadedPages
             preloadedPages = []
@@ -47,12 +50,21 @@ class ReaderPagedViewModel {
 
     @discardableResult
     func preload(chapter: AidokuRunner.Chapter) async -> [Page] {
+        dropOutdatedPreload()
         guard preloadedChapter != chapter else { return preloadedPages }
         preloadedChapter = nil
         let pages = await getPages(chapter: chapter)
         preloadedPages = pages
         preloadedChapter = chapter
         return pages
+    }
+
+    private func dropOutdatedPreload() {
+        let revision = TranslationStore.shared.revision
+        guard translationRevision != revision else { return }
+        translationRevision = revision
+        preloadedChapter = nil
+        preloadedPages = []
     }
 
     private func getPages(chapter: AidokuRunner.Chapter) async -> [Page] {
@@ -62,6 +74,12 @@ class ReaderPagedViewModel {
             mangaKey: manga.key,
             chapterKey: chapter.key
         )
+        // Fork: show the AI translation when this chapter has one
+        if let translated = TranslationStore.shared.pages(for: TranslationStore.identifier(manga: manga, chapter: chapter)) {
+            return translated.map {
+                Page(sourceId: sourceId, chapterId: chapter.key, imageURL: $0.absoluteString, language: "en")
+            }
+        }
         let language = chapter.language ?? source?.languages.first
         let isDownloaded = DownloadManager.shared.isChapterDownloaded(chapter: identifier)
         if isDownloaded {

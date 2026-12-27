@@ -108,6 +108,16 @@ enum Settings {
                     icon: .system(name: "arrow.clockwise.icloud.fill", color: "blue")
                 ))
             ),
+            // Fork: AI translator
+            .init(
+                key: "Translator",
+                title: ForkL10n.string("TRANSLATOR_TITLE"),
+                value: .page(.init(
+                    items: [],
+                    inlineTitle: true,
+                    icon: .system(name: "character.bubble.fill", color: "green", inset: 4)
+                ))
+            ),
             .init(
                 title: NSLocalizedString("ADVANCED"),
                 value: .page(.init(

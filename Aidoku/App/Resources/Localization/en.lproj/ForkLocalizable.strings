@@ -281,3 +281,35 @@
 /* Cover Cache & Storage */
 "ADVANCED_CLEAR_COVER_CACHE" = "Clear Cover Cache";
 "ADVANCED_CLEAR_COVER_CACHE_TEXT" = "This will clear cached cover and reader images as well as unused local cover files. Your cookies, logins, active custom covers, and downloads will be kept.";
+
+/* AI Translator */
+"TRANSLATOR_TITLE" = "AI Translator";
+"TRANSLATOR_TRANSLATE" = "Translate to English";
+"TRANSLATOR_SHOW_ENGLISH" = "Show English";
+"TRANSLATOR_SHOW_ORIGINAL" = "Show Original";
+"TRANSLATOR_AGAIN" = "Translate Again";
+"TRANSLATOR_FILL_MISSING" = "Fill In Missing Text (%d)";
+"TRANSLATOR_DELETE" = "Delete Translation";
+"TRANSLATOR_PHASE_PREPARING" = "Connecting…";
+"TRANSLATOR_PHASE_SENDING" = "Sending %d of %d";
+"TRANSLATOR_PHASE_TRANSLATING" = "Translating…";
+"TRANSLATOR_PHASE_RECEIVING" = "Getting %d of %d";
+"TRANSLATOR_COMPUTER" = "Your Computer";
+"TRANSLATOR_ADDRESS" = "Address";
+"TRANSLATOR_CODE" = "Code";
+"TRANSLATOR_SAVE_AND_TEST" = "Save and Test";
+"TRANSLATOR_CONNECTED" = "Connected";
+"TRANSLATOR_SETUP_INFO" = "Open Phone translator on your computer and copy the address and code it shows. Tailscale must be on for both the computer and this device.";
+"TRANSLATOR_STORAGE" = "Translated Pages";
+"TRANSLATOR_DELETE_ALL" = "Delete All Translated Pages";
+"TRANSLATOR_DELETE_ALL_CONFIRM" = "This removes them from this device. The computer keeps its copies.";
+"TRANSLATOR_ERROR_NOT_SET_UP" = "Add your computer in Settings > AI Translator first.";
+"TRANSLATOR_ERROR_ADDRESS" = "That is not a Tailscale address. It should start with 100.";
+"TRANSLATOR_ERROR_UNREACHABLE" = "Can't reach your computer. Check that Phone translator is open on it, and that Tailscale is on for both.";
+"TRANSLATOR_ERROR_CODE" = "The code is wrong. Copy it again from the window on your computer.";
+"TRANSLATOR_ERROR_PAGE_FORMAT" = "Page %d is not a picture the translator can read.";
+"TRANSLATOR_ERROR_NO_PAGES" = "This chapter has no pages to translate.";
+"TRANSLATOR_ERROR_TEXT_CHAPTER" = "This chapter is text, so there are no pictures to translate.";
+"TRANSLATOR_ERROR_SOURCE" = "The source didn't send every page. Try again in a moment.";
+"TRANSLATOR_ERROR_INTERRUPTED" = "The computer didn't finish this chapter. Translate it again to carry on.";
+"TRANSLATOR_ERROR_INCOGNITO" = "Turn off Incognito Mode to translate. The computer keeps the text of chapters it translates.";
