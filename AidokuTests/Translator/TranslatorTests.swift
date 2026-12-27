@@ -241,6 +241,7 @@ struct TranslatorTests {
 
         let reader = ReaderViewController(source: setup.source, manga: setup.manga, chapter: setup.chapter)
         try await show(UINavigationController(rootViewController: reader))
+        try await Task.sleep(nanoseconds: 6_000_000_000)
         try save("reader-original")
         #expect(reader.navigationItem.rightBarButtonItems?.count == 3)
         #expect(reader.translateMenuItems().count == 1)
