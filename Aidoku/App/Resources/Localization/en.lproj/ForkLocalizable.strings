@@ -291,9 +291,9 @@
 "TRANSLATOR_FILL_MISSING" = "Fill In Missing Text (%d)";
 "TRANSLATOR_DELETE" = "Delete Translation";
 "TRANSLATOR_PHASE_PREPARING" = "Connecting…";
-"TRANSLATOR_PHASE_SENDING" = "Sending %d of %d";
+"TRANSLATOR_PHASE_SENDING" = "Sending %d/%d";
 "TRANSLATOR_PHASE_TRANSLATING" = "Translating…";
-"TRANSLATOR_PHASE_RECEIVING" = "Getting %d of %d";
+"TRANSLATOR_PHASE_RECEIVING" = "Getting %d/%d";
 "TRANSLATOR_COMPUTER" = "Your Computer";
 "TRANSLATOR_ADDRESS" = "Address";
 "TRANSLATOR_CODE" = "Code";
