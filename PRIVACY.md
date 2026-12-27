@@ -19,6 +19,6 @@ Translation is optional and runs through a computer you set up yourself. Pages y
 
 ## Questions
 
-Open an issue at https://github.com/Vatac/Dokuha/issues. Issues are public, so leave out personal details.
+Use the support email shown for Dokuha TL on Google's sign-in screen.
 
 Last updated: December 27, 2026
