@@ -132,6 +132,8 @@ final class TranslationStore: @unchecked Sendable {
         guard var info = readInfo(in: folder), info.folder == saved.info.folder else { return }
         info.driveID = id
         try? write(info, in: folder)
+        // sending a chapter is not the same as opening it, see freeSpace
+        setDate(saved.date, in: folder)
     }
 
     /// Removes the chapters opened longest ago, but only ones that are on Google Drive.
@@ -147,8 +149,7 @@ final class TranslationStore: @unchecked Sendable {
     func touch(_ chapter: ChapterIdentifier) {
         lock.lock()
         defer { lock.unlock() }
-        let file = folder(for: chapter).appendingPathComponent("info.json")
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+        setDate(Date(), in: folder(for: chapter))
     }
 
     func temporaryFolder() throws -> URL {
@@ -184,6 +185,11 @@ final class TranslationStore: @unchecked Sendable {
             )
         }
         .sorted { $0.date > $1.date }
+    }
+
+    private func setDate(_ date: Date, in folder: URL) {
+        let file = folder.appendingPathComponent("info.json")
+        try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
     }
 
     private func readInfo(in folder: URL) -> Info? {
